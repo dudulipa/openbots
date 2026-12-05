@@ -17,7 +17,6 @@ struct RootContainerView: View {
                 }
                 .offset(x: store.isSidebarOpen ? drawerWidth * 0.88 : 0)
                 .scaleEffect(store.isSidebarOpen ? 0.965 : 1.0, anchor: .trailing)
-                .blur(radius: store.isSidebarOpen ? 2.5 : 0)
                 .allowsHitTesting(!store.isSidebarOpen)
                 .animation(.spring(response: 0.34, dampingFraction: 0.86), value: store.isSidebarOpen)
 
