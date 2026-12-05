@@ -4,6 +4,10 @@ struct TopicsSheetView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
+    @State private var isCreating = false
+    @State private var newTitle = ""
+    @State private var selectedAgentId = "guru"
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -11,53 +15,173 @@ struct TopicsSheetView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 12) {
-                        ForEach(store.topics) { topic in
-                            Button {
-                                store.markTopicRead(id: topic.id)
-                            } label: {
-                                HStack(spacing: 13) {
-                                    ProceduralAvatarView(spec: topic.avatar, size: 42)
+                        if isCreating {
+                            VStack(alignment: .leading, spacing: 10) {
+                                TextField("", text: $newTitle, prompt: Text("Título do tópico ou tarefa").foregroundColor(AppTheme.textTertiary))
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                    .padding(11)
+                                    .background(RoundedRectangle(cornerRadius: 10).fill(AppTheme.background))
 
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack {
-                                            Text(topic.title)
-                                                .font(.system(size: 15.5, weight: .semibold))
-                                                .foregroundStyle(AppTheme.textPrimary)
-                                            Spacer()
-                                            Text(topic.timeLabel)
-                                                .font(.system(size: 12.5))
+                                HStack {
+                                    Picker("Agente", selection: $selectedAgentId) {
+                                        ForEach(store.visibleAgents) { ag in
+                                            Text(ag.name).tag(ag.id)
+                                        }
+                                    }
+                                    .tint(AppTheme.openRouterMint)
+                                    Spacer()
+                                    Button("Criar") {
+                                        store.addTopic(title: newTitle, agentId: selectedAgentId)
+                                        newTitle = ""
+                                        isCreating = false
+                                    }
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Color(hex: 0x071A14))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .background(Capsule().fill(AppTheme.openRouterMint))
+                                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                                }
+                            }
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: 16).fill(AppTheme.surfaceElevated))
+                        }
+
+                        ForEach(store.topics) { topic in
+                            HStack(spacing: 12) {
+                                Button {
+                                    store.toggleTopicCompleted(id: topic.id)
+                                } label: {
+                                    Image(systemName: topic.isCompleted ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 20))
+                                        .foregroundStyle(topic.isCompleted ? AppTheme.openRouterMint : AppTheme.textTertiary)
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    store.markTopicRead(id: topic.id)
+                                    store.pendingOpenAgentId = topic.agentId
+                                    dismiss()
+                                } label: {
+                                    HStack(spacing: 11) {
+                                        ProceduralAvatarView(spec: topic.avatar, size: 38)
+
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            HStack {
+                                                Text(topic.title)
+                                                    .font(.system(size: 15.5, weight: .semibold))
+                                                    .foregroundStyle(topic.isCompleted ? AppTheme.textSecondary : AppTheme.textPrimary)
+                                                    .strikethrough(topic.isCompleted)
+                                                Spacer()
+                                                Text(topic.timeLabel)
+                                                    .font(.system(size: 12.5))
+                                                    .foregroundStyle(AppTheme.textSecondary)
+                                            }
+
+                                            Text("\(topic.agentName) · \(topic.preview)")
+                                                .font(.system(size: 13.5))
                                                 .foregroundStyle(AppTheme.textSecondary)
+                                                .lineLimit(1)
                                         }
 
-                                        Text("\(topic.agentName) · \(topic.preview)")
-                                            .font(.system(size: 13.5))
-                                            .foregroundStyle(AppTheme.textSecondary)
-                                            .lineLimit(1)
-                                    }
-
-                                    if topic.isUnread {
-                                        Circle()
-                                            .fill(AppTheme.accentBlue)
-                                            .frame(width: 8, height: 8)
+                                        if topic.isUnread {
+                                            Circle()
+                                                .fill(AppTheme.accentBlue)
+                                                .frame(width: 8, height: 8)
+                                        }
                                     }
                                 }
-                                .padding(14)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(AppTheme.surface)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                .stroke(AppTheme.subtleBorder, lineWidth: 0.8)
-                                        )
-                                )
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                            .padding(14)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(AppTheme.surface)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(AppTheme.subtleBorder, lineWidth: 0.8)
+                                    )
+                            )
                         }
                     }
                     .padding(18)
                 }
             }
             .navigationTitle("Tópicos")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Fechar") { dismiss() }
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            isCreating.toggle()
+                        }
+                    } label: {
+                        Image(systemName: isCreating ? "xmark" : "plus")
+                            .foregroundStyle(AppTheme.openRouterMint)
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct HiddenChatsSheetView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppTheme.background.ignoresSafeArea()
+                if store.hiddenAgents.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "eye")
+                            .font(.system(size: 28))
+                            .foregroundStyle(AppTheme.textSecondary)
+                        Text("Nenhuma conversa oculta")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            ForEach(store.hiddenAgents) { agent in
+                                HStack(spacing: 12) {
+                                    AgentAvatarBadge(agent: agent, size: 42)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(agent.name)
+                                            .font(.system(size: 15.5, weight: .semibold))
+                                            .foregroundStyle(AppTheme.textPrimary)
+                                        Text(agent.lastMessagePreview)
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(AppTheme.textSecondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Button("Mostrar") {
+                                        store.setAgentHidden(agent.id, hidden: false)
+                                    }
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Color(hex: 0x071A14))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(AppTheme.openRouterMint))
+                                }
+                                .padding(14)
+                                .background(RoundedRectangle(cornerRadius: 16).fill(AppTheme.surface))
+                            }
+                        }
+                        .padding(18)
+                    }
+                }
+            }
+            .navigationTitle("Conversas ocultas")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

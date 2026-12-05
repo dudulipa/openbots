@@ -10,6 +10,7 @@ struct AgentEditorSheet: View {
     @State private var avatar: AvatarSpec
     @State private var systemPrompt: String
     @State private var selectedModelId: String
+    @State private var backupModelId: String?
     @State private var temperature: Double
 
     init(editingAgent: Agent? = nil, defaultModelId: String = "deepseek/deepseek-r1") {
@@ -19,6 +20,7 @@ struct AgentEditorSheet: View {
             _avatar = State(initialValue: agent.avatar)
             _systemPrompt = State(initialValue: agent.systemPrompt)
             _selectedModelId = State(initialValue: agent.modelId)
+            _backupModelId = State(initialValue: agent.backupModelId)
             _temperature = State(initialValue: agent.temperature)
         } else {
             _name = State(initialValue: "")
@@ -30,6 +32,7 @@ struct AgentEditorSheet: View {
             ))
             _systemPrompt = State(initialValue: "")
             _selectedModelId = State(initialValue: defaultModelId)
+            _backupModelId = State(initialValue: "meta-llama/llama-3.3-70b-instruct")
             _temperature = State(initialValue: 0.7)
         }
     }
@@ -133,6 +136,7 @@ struct AgentEditorSheet: View {
                         avatar: avatar,
                         systemPrompt: systemPrompt,
                         modelId: selectedModelId,
+                        backupModelId: backupModelId,
                         temperature: temperature
                     )
                     dismiss()
@@ -441,6 +445,54 @@ struct AgentEditorSheet: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
+
+                Divider()
+                    .background(AppTheme.divider)
+                    .padding(.horizontal, 16)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Modelo reserva (Fallback)")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Text("Backup automático no OpenRouter")
+                            .font(.system(size: 12))
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+
+                    Spacer()
+
+                    Menu {
+                        Button("Nenhum") {
+                            backupModelId = nil
+                        }
+                        ForEach(store.models) { model in
+                            Button {
+                                backupModelId = model.id
+                            } label: {
+                                if model.id == backupModelId {
+                                    Label(model.name, systemImage: "checkmark")
+                                } else {
+                                    Text("\(model.name) · \(model.pricePerMillion)")
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(backupModelId.map { store.model(for: $0).name } ?? "Desativado")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(backupModelId != nil ? AppTheme.textPrimary : AppTheme.textSecondary)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(AppTheme.textSecondary)
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6.5)
+                        .background(Capsule().fill(AppTheme.surfaceElevated))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
 
                 Divider()
                     .background(AppTheme.divider)

@@ -16,10 +16,10 @@ struct SidebarDrawerView: View {
             headerSection
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 26)
+                .padding(.bottom, 22)
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 4) {
+                VStack(spacing: 2) {
                     SidebarMenuRow(
                         icon: "checklist",
                         title: "Tópicos",
@@ -29,6 +29,36 @@ struct SidebarDrawerView: View {
                         openSheetAfterClose(.topics)
                     }
                     .accessibilityIdentifier("sidebar_topics_row")
+
+                    SidebarMenuRow(
+                        icon: "calendar.badge.clock",
+                        title: "Agenda",
+                        detail: store.nextRoutineSummary,
+                        detailColor: AppTheme.textSecondary
+                    ) {
+                        openSheetAfterClose(.routines)
+                    }
+                    .accessibilityIdentifier("sidebar_routines_row")
+
+                    SidebarMenuRow(
+                        icon: "point.3.connected.trianglepath.dotted",
+                        title: "Fluxos de trabalho",
+                        detail: "\(store.workflows.count)",
+                        detailColor: AppTheme.textSecondary
+                    ) {
+                        openSheetAfterClose(.workflows)
+                    }
+                    .accessibilityIdentifier("sidebar_workflows_row")
+
+                    SidebarMenuRow(
+                        icon: "storefront",
+                        title: "Loja",
+                        detail: nil,
+                        detailColor: AppTheme.textSecondary
+                    ) {
+                        openSheetAfterClose(.marketplace)
+                    }
+                    .accessibilityIdentifier("sidebar_marketplace_row")
 
                     SidebarMenuRow(
                         icon: "chart.xyaxis.line",
@@ -49,6 +79,11 @@ struct SidebarDrawerView: View {
                         openSheetAfterClose(.library)
                     }
                     .accessibilityIdentifier("sidebar_library_row")
+
+                    Divider()
+                        .background(AppTheme.divider)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
 
                     SidebarMenuRow(
                         icon: "cpu",
@@ -73,7 +108,7 @@ struct SidebarDrawerView: View {
                 .padding(.horizontal, 12)
             }
 
-            Spacer(minLength: 16)
+            Spacer(minLength: 12)
 
             footerSection
                 .padding(.horizontal, 20)
@@ -105,18 +140,14 @@ struct SidebarDrawerView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text("OpenBots")
-                        .font(.system(size: 23, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
+                Text("OpenBots")
+                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppTheme.textPrimary)
 
                 Text(store.sidebarConnectionSubtitle)
-                    .font(.system(size: 13.5))
+                    .font(.system(size: 13))
                     .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(1)
             }
 
             Spacer()
@@ -131,7 +162,7 @@ struct SidebarDrawerView: View {
 
     private var footerSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Usage budget progress bar
+            // Pure OpenRouter local budget bar (zero AI subscriptions)
             VStack(alignment: .leading, spacing: 8) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -143,24 +174,23 @@ struct SidebarDrawerView: View {
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        Color(hex: 0x9B7BFF),
-                                        Color(hex: 0xD88CFF),
-                                        Color(hex: 0x5CE0B8)
+                                        AppTheme.openRouterMint,
+                                        AppTheme.openRouterPurple
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                             )
-                            .frame(width: max(28, geo.size.width * max(0.16, store.spendProgress)), height: 4.5)
+                            .frame(width: max(22, geo.size.width * max(0.08, store.spendProgress)), height: 4.5)
                     }
                 }
                 .frame(height: 5)
 
                 HStack {
                     HStack(spacing: 5) {
-                        Image(systemName: "sparkles")
+                        Image(systemName: "network")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0xB894FF))
+                            .foregroundStyle(AppTheme.openRouterMint)
                         Text("\(store.formattedSpendBRLStyle) / \(store.formattedLimitBRLStyle)")
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(AppTheme.textPrimary.opacity(0.88))
@@ -174,7 +204,6 @@ struct SidebarDrawerView: View {
                 }
             }
 
-            // Account row
             Button {
                 openSheetAfterClose(.settings(initialTab: .overview))
             } label: {
@@ -226,26 +255,26 @@ private struct SidebarMenuRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 15) {
+            HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .regular))
+                    .font(.system(size: 17.5, weight: .regular))
                     .foregroundStyle(AppTheme.textPrimary.opacity(0.88))
                     .frame(width: 24, alignment: .center)
 
                 Text(title)
-                    .font(.system(size: 16.5, weight: .regular))
+                    .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(AppTheme.textPrimary)
 
                 Spacer()
 
                 if let detail {
                     Text(detail)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(detailColor)
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 13)
+            .padding(.vertical, 11.5)
             .contentShape(Rectangle())
         }
         .buttonStyle(SidebarRowButtonStyle())

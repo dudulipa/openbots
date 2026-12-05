@@ -54,6 +54,14 @@ struct RootContainerView: View {
                     }
             )
         }
+        .onChange(of: store.pendingOpenAgentId) { _, targetId in
+            guard let targetId else { return }
+            store.pendingOpenAgentId = nil
+            navigationPath = NavigationPath()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                navigationPath.append(targetId)
+            }
+        }
         .sheet(item: $store.activeSheet) { sheet in
             switch sheet {
             case .createAgent:
@@ -64,6 +72,14 @@ struct RootContainerView: View {
                 AgentEditorSheet(editingAgent: agent, defaultModelId: store.defaultModelId)
                     .environmentObject(store)
 
+            case .agentInfo(let agentId):
+                AgentInfoSheet(agentId: agentId)
+                    .environmentObject(store)
+
+            case .createChannel:
+                ChannelFormSheet()
+                    .environmentObject(store)
+
             case .settings(let initialTab):
                 SettingsOpenRouterView(initialSection: initialTab)
                     .environmentObject(store)
@@ -72,12 +88,32 @@ struct RootContainerView: View {
                 TopicsSheetView()
                     .environmentObject(store)
 
+            case .routines:
+                RoutinesSheetView()
+                    .environmentObject(store)
+
+            case .workflows:
+                WorkflowsSheetView()
+                    .environmentObject(store)
+
+            case .marketplace:
+                MarketplaceSheetView()
+                    .environmentObject(store)
+
             case .usage:
                 UsageDetailSheetView()
                     .environmentObject(store)
 
             case .library:
                 LibraryMemoriesSheetView()
+                    .environmentObject(store)
+
+            case .hiddenChats:
+                HiddenChatsSheetView()
+                    .environmentObject(store)
+
+            case .sideQuestion(let agentId, let quoted):
+                SideQuestionSheet(agentId: agentId, quotedMessage: quoted)
                     .environmentObject(store)
             }
         }

@@ -5,6 +5,8 @@ struct AgentListView: View {
     @Binding var navigationPath: NavigationPath
     @FocusState private var isSearchFocused: Bool
 
+    private let pinnedColumns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 4)
+
     var body: some View {
         ZStack {
             AppTheme.background.ignoresSafeArea()
@@ -17,12 +19,22 @@ struct AgentListView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
+                        if !store.pinnedAgents.isEmpty && store.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+                            pinnedGridSection
+                                .padding(.horizontal, 16)
+                                .padding(.top, 6)
+                                .padding(.bottom, 16)
+                        }
+
                         sectionHeader
                             .padding(.horizontal, 18)
                             .padding(.top, 6)
                             .padding(.bottom, 10)
 
-                        if store.filteredAgents.isEmpty {
+                        if store.filteredAgents.isEmpty && store.pinnedAgents.isEmpty {
+                            emptySearchState
+                                .padding(.top, 60)
+                        } else if store.filteredAgents.isEmpty && !store.searchQuery.isEmpty {
                             emptySearchState
                                 .padding(.top, 60)
                         } else {
@@ -35,10 +47,32 @@ struct AgentListView: View {
                                     .accessibilityIdentifier("agent_row_\(agent.id)")
                                     .contextMenu {
                                         Button {
+                                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                                store.togglePinAgent(agent.id)
+                                            }
+                                        } label: {
+                                            Label(agent.isPinned ? "Desafixar" : "Fixar no topo", systemImage: agent.isPinned ? "pin.slash" : "pin")
+                                        }
+
+                                        Button {
+                                            store.activeSheet = .agentInfo(agentId: agent.id)
+                                        } label: {
+                                            Label("Informações do agente", systemImage: "info.circle")
+                                        }
+
+                                        Button {
                                             store.activeSheet = .editAgent(agent)
                                         } label: {
-                                            Label("Editar agente", systemImage: "slider.horizontal.3")
+                                            Label("Editar aparência", systemImage: "slider.horizontal.3")
                                         }
+
+                                        Button {
+                                            store.setAgentHidden(agent.id, hidden: true)
+                                        } label: {
+                                            Label("Ocultar conversa", systemImage: "eye.slash")
+                                        }
+
+                                        Divider()
 
                                         Button(role: .destructive) {
                                             store.clearConversation(for: agent.id)
@@ -63,6 +97,59 @@ struct AgentListView: View {
             }
         }
         .navigationBarHidden(true)
+    }
+
+    private var pinnedGridSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Fixados")
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(AppTheme.textSecondary)
+                .padding(.leading, 2)
+
+            LazyVGrid(columns: pinnedColumns, spacing: 14) {
+                ForEach(store.pinnedAgents) { agent in
+                    Button {
+                        isSearchFocused = false
+                        navigationPath.append(agent.id)
+                    } label: {
+                        VStack(spacing: 7) {
+                            ZStack(alignment: .topTrailing) {
+                                AgentAvatarBadge(agent: agent, size: 62)
+
+                                if agent.unreadCount > 0 {
+                                    Circle()
+                                        .fill(AppTheme.accentBlue)
+                                        .frame(width: 12, height: 12)
+                                        .overlay(Circle().stroke(AppTheme.background, lineWidth: 2.5))
+                                        .offset(x: 2, y: -2)
+                                }
+                            }
+
+                            Text(agent.name)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(AppTheme.textPrimary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("agent_row_\(agent.id)")
+                    .contextMenu {
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                store.togglePinAgent(agent.id)
+                            }
+                        } label: {
+                            Label("Desafixar", systemImage: "pin.slash")
+                        }
+                        Button {
+                            store.activeSheet = .agentInfo(agentId: agent.id)
+                        } label: {
+                            Label("Informações", systemImage: "info.circle")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private var topBar: some View {
@@ -132,15 +219,31 @@ struct AgentListView: View {
                 }
 
                 Button {
-                    store.activeSheet = .settings(initialTab: .overview)
+                    store.activeSheet = .createChannel
                 } label: {
-                    Label("Configurações OpenRouter", systemImage: "key.fill")
+                    Label("Novo canal (Grupo)", systemImage: "person.3.fill")
                 }
 
                 Button {
-                    store.activeSheet = .usage
+                    store.activeSheet = .marketplace
                 } label: {
-                    Label("Resumo de uso (\(store.formattedSpendBRLStyle))", systemImage: "chart.bar.fill")
+                    Label("Explorar Loja de Skills", systemImage: "storefront")
+                }
+
+                if !store.hiddenAgents.isEmpty {
+                    Button {
+                        store.activeSheet = .hiddenChats
+                    } label: {
+                        Label("Conversas ocultas (\(store.hiddenAgents.count))", systemImage: "eye.slash")
+                    }
+                }
+
+                Divider()
+
+                Button {
+                    store.activeSheet = .settings(initialTab: .overview)
+                } label: {
+                    Label("Configurações OpenRouter", systemImage: "key.fill")
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -205,7 +308,7 @@ struct AgentListView: View {
             Text("Nenhum agente encontrado")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("Tente buscar por outro nome ou crie um novo agente no botão +.")
+            Text("Tente outro termo ou explore novos agentes na Loja OpenBot.")
                 .font(.system(size: 14))
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -223,7 +326,7 @@ private struct AgentRowView: View {
         Button(action: onTap) {
             HStack(spacing: 14) {
                 ZStack(alignment: .bottomTrailing) {
-                    AgentAvatarBadge(agent: agent, size: 50)
+                    AgentAvatarBadge(agent: agent, size: 54)
 
                     if agent.id == "dados" {
                         Circle()
@@ -240,7 +343,7 @@ private struct AgentRowView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(agent.name)
-                            .font(.system(size: 16.5, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(AppTheme.textPrimary)
                             .lineLimit(1)
 
@@ -268,7 +371,7 @@ private struct AgentRowView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 11)
+            .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(AgentRowButtonStyle())

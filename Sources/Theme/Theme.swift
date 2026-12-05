@@ -2,37 +2,57 @@ import SwiftUI
 import UIKit
 
 enum AppTheme {
-    // Core Dark Surfaces
-    static let background = Color(hex: 0x0D0D0D)
-    static let drawerBackground = Color(hex: 0x0E0E10)
-    static let surface = Color(hex: 0x161618)
-    static let surfaceElevated = Color(hex: 0x1C1C1E)
-    static let surfaceHighlight = Color(hex: 0x2A2A2E)
-    static let glassFill = Color(hex: 0x18181A).opacity(0.86)
+    // Core Dark Surfaces aligned with OpenBot tokens-native.css
+    static let background = Color(hex: 0x141414)
+    static let drawerBackground = Color(hex: 0x121213)
+    static let surface = Color(hex: 0x1D1D1F)
+    static let surfaceElevated = Color(hex: 0x242426)
+    static let surfaceHighlight = Color(hex: 0x2E2E32)
+    static let glassFill = Color(hex: 0x262628).opacity(0.92)
 
     // Borders & Dividers
-    static let subtleBorder = Color.white.opacity(0.09)
-    static let strongBorder = Color.white.opacity(0.16)
+    static let subtleBorder = Color.white.opacity(0.08)
+    static let strongBorder = Color.white.opacity(0.14)
     static let divider = Color.white.opacity(0.07)
 
     // Typography Colors
     static let textPrimary = Color.white
-    static let textSecondary = Color(hex: 0x8E8E93)
-    static let textTertiary = Color(hex: 0x636366)
+    static let textSecondary = Color(hex: 0x97979B)
+    static let textTertiary = Color(hex: 0x6A6A6E)
 
-    // Semantic Accents
-    static let accentBlue = Color(hex: 0x4A9EFF)
-    static let statusGreen = Color(hex: 0x30D158)
-    static let statusAmber = Color(hex: 0xFF9F0A)
-    static let statusRed = Color(hex: 0xFF453A)
+    // Semantic Accents (OpenBot Native Dark)
+    static let accentBlue = Color(hex: 0x42A0FF)
+    static let statusGreen = Color(hex: 0x31CF76)
+    static let statusAmber = Color(hex: 0xFF9412)
+    static let statusRed = Color(hex: 0xFD2F3B)
     static let openRouterMint = Color(hex: 0x32C49A)
-    static let openRouterPurple = Color(hex: 0x8E6CFF)
+    static let openRouterPurple = Color(hex: 0xA882FF)
 
     // Metrics
-    static let cardRadius: CGFloat = 18
+    static let cardRadius: CGFloat = 16
     static let controlRadius: CGFloat = 14
     static let pillRadius: CGFloat = 24
     static let bubbleRadius: CGFloat = 20
+}
+
+extension AvatarColor {
+    /// Subtle dark tinted chat backdrop ported from OpenBot packages/brand/src/chat-colors.ts
+    var darkChatBackdrop: Color {
+        switch self {
+        case .coralRed, .berryCrimson: return Color(hex: 0x241514)
+        case .tangerine, .warmCocoa: return Color(hex: 0x221710)
+        case .amberGold, .sandBeige: return Color(hex: 0x201A0D)
+        case .limeGreen, .emerald: return Color(hex: 0x122016)
+        case .mintTeal: return Color(hex: 0x0B1E1C)
+        case .skyBlue: return Color(hex: 0x0C1C23)
+        case .royalBlue, .deepIndigo: return Color(hex: 0x121A26)
+        case .periwinkle: return Color(hex: 0x171928)
+        case .electricViolet: return Color(hex: 0x1C1625)
+        case .hotMagenta: return Color(hex: 0x221520)
+        case .rosePink: return Color(hex: 0x24151B)
+        case .coolSilver, .obsidianSlate: return AppTheme.background
+        }
+    }
 }
 
 extension Color {

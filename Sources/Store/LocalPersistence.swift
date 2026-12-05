@@ -5,6 +5,8 @@ struct PersistedAppState: Codable {
     var models: [OpenRouterModel]
     var topics: [TopicItem]
     var memories: [MemoryItem]
+    var routines: [RoutineItem]
+    var workflows: [WorkflowItem]
     var defaultModelId: String
     var currentMonthlySpendUSD: Double
     var monthlyLimitEnabled: Bool
@@ -15,7 +17,7 @@ struct PersistedAppState: Codable {
 }
 
 enum LocalPersistence {
-    private static let fileName = "openbots_state_v1.json"
+    private static let fileName = "openbots_state_v2.json"
 
     private static var storageURL: URL? {
         guard let appSupport = FileManager.default.urls(

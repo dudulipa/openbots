@@ -9,6 +9,7 @@ struct ChatView: View {
 
     @State private var draftText: String = ""
     @State private var showAttachmentSheet: Bool = false
+    @State private var showPinnedMessagesSheet: Bool = false
     @State private var isVoiceMockActive: Bool = false
 
     private var agent: Agent {
@@ -23,15 +24,35 @@ struct ChatView: View {
         store.model(for: agent.modelId)
     }
 
+    private var pinnedMessages: [ChatMessage] {
+        agent.messages.filter { $0.isPinned }
+    }
+
+    private var installedSkills: [MarketplaceItem] {
+        agent.installedSkillSlugs.compactMap { MarketplaceCatalog.skill(for: $0) }
+    }
+
+    private var channelMembers: [Agent] {
+        agent.memberAgentIds.compactMap { store.agent(for: $0) }
+    }
+
     var body: some View {
         ZStack {
-            AppTheme.background.ignoresSafeArea()
+            (agent.useTintedBackdrop ? agent.avatar.color.darkChatBackdrop : AppTheme.background)
+                .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.3), value: agent.useTintedBackdrop)
 
             VStack(spacing: 0) {
                 topHeaderBar
                     .padding(.horizontal, 14)
                     .padding(.top, 6)
                     .padding(.bottom, 8)
+
+                if !pinnedMessages.isEmpty {
+                    pinnedBanner
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                }
 
                 ScrollViewReader { proxy in
                     ScrollView(showsIndicators: false) {
@@ -47,7 +68,7 @@ struct ChatView: View {
                                     }
 
                                     if message.sender == .user {
-                                        userBubble(message.text)
+                                        userBubble(message)
                                     } else {
                                         assistantMessageBlock(message, index: index)
                                     }
@@ -79,6 +100,11 @@ struct ChatView: View {
                         .padding(.bottom, 6)
                 }
 
+                if !store.isUITesting && (!installedSkills.isEmpty || !channelMembers.isEmpty) {
+                    quickHelperChipsBar
+                        .padding(.bottom, 6)
+                }
+
                 if isVoiceMockActive {
                     voiceMockBanner
                         .padding(.horizontal, 18)
@@ -88,16 +114,28 @@ struct ChatView: View {
 
                 bottomComposerBar
                     .padding(.horizontal, 16)
-                    .padding(.top, 6)
+                    .padding(.top, 4)
                     .padding(.bottom, 12)
             }
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarHidden(true)
+        .onAppear {
+            if let pending = store.pendingDraftForAgent, pending.agentId == agentId {
+                draftText = pending.text
+                store.pendingDraftForAgent = nil
+            }
+        }
+        .sheet(isPresented: $showPinnedMessagesSheet) {
+            pinnedMessagesModal
+        }
         .confirmationDialog("Anexar à conversa", isPresented: $showAttachmentSheet, titleVisibility: .visible) {
-            Button("Foto da Biblioteca (Preview)") {}
-            Button("Tirar Foto (Preview)") {}
-            Button("Enviar Documento PDF (Preview)") {}
+            Button("Inserir exemplo de prompt") {
+                draftText = "Resuma os pontos mais importantes em tópicos curtos."
+            }
+            Button("Configurar OpenRouter") {
+                store.activeSheet = .settings(initialTab: .overview)
+            }
             Button("Cancelar", role: .cancel) {}
         }
     }
@@ -113,7 +151,7 @@ struct ChatView: View {
             Spacer()
 
             Button {
-                store.activeSheet = .editAgent(agent)
+                store.activeSheet = .agentInfo(agentId: agent.id)
             } label: {
                 HStack(spacing: 10) {
                     AgentAvatarBadge(agent: agent, size: 30)
@@ -151,9 +189,15 @@ struct ChatView: View {
 
             Menu {
                 Button {
+                    store.activeSheet = .agentInfo(agentId: agent.id)
+                } label: {
+                    Label("Informações, Skills e Fallback", systemImage: "info.circle")
+                }
+
+                Button {
                     store.activeSheet = .editAgent(agent)
                 } label: {
-                    Label("Editar agente e modelo", systemImage: "slider.horizontal.3")
+                    Label("Editar aparência e prompt", systemImage: "slider.horizontal.3")
                 }
 
                 Menu {
@@ -170,6 +214,14 @@ struct ChatView: View {
                     }
                 } label: {
                     Label("Trocar modelo rápido", systemImage: "arrow.triangle.2.circlepath")
+                }
+
+                if !pinnedMessages.isEmpty {
+                    Button {
+                        showPinnedMessagesSheet = true
+                    } label: {
+                        Label("Mensagens fixadas (\(pinnedMessages.count))", systemImage: "pin.fill")
+                    }
                 }
 
                 Button {
@@ -205,25 +257,117 @@ struct ChatView: View {
         }
     }
 
-    private func userBubble(_ text: String) -> some View {
+    private var pinnedBanner: some View {
+        Button {
+            showPinnedMessagesSheet = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(accentColor)
+                Text(pinnedMessages.last?.text ?? "")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(1)
+                Spacer()
+                Text("\(pinnedMessages.count)")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(accentColor)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppTheme.surface.opacity(0.92))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.subtleBorder, lineWidth: 0.7))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var quickHelperChipsBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(channelMembers) { member in
+                    Button {
+                        if !draftText.contains("@\(member.name)") {
+                            draftText = "@\(member.name) " + draftText
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            ProceduralAvatarView(spec: member.avatar, size: 16)
+                            Text("@\(member.name)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(member.avatar.color.color)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5.5)
+                        .background(Capsule().fill(AppTheme.surface))
+                        .overlay(Capsule().stroke(member.avatar.color.color.opacity(0.35), lineWidth: 0.7))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ForEach(installedSkills) { skill in
+                    Button {
+                        draftText = skill.examplePrompt
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: skill.iconSymbol)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color(hex: skill.accentHex))
+                            Text(skill.name)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(AppTheme.textPrimary.opacity(0.9))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5.5)
+                        .background(Capsule().fill(AppTheme.surface))
+                        .overlay(Capsule().stroke(AppTheme.subtleBorder, lineWidth: 0.7))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func userBubble(_ message: ChatMessage) -> some View {
         HStack {
             Spacer(minLength: 52)
-            Text(text)
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(agent.avatar.color.bubbleTextColor)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .background(
-                    RoundedRectangle(cornerRadius: AppTheme.bubbleRadius, style: .continuous)
-                        .fill(accentColor)
-                )
-                .contextMenu {
-                    Button {
-                        UIPasteboard.general.string = text
-                    } label: {
-                        Label("Copiar mensagem", systemImage: "doc.on.doc")
-                    }
+            HStack(spacing: 5) {
+                if message.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(agent.avatar.color.bubbleTextColor.opacity(0.75))
                 }
+                Text(message.text)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(agent.avatar.color.bubbleTextColor)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: AppTheme.bubbleRadius, style: .continuous)
+                    .fill(accentColor)
+            )
+            .contextMenu {
+                Button {
+                    UIPasteboard.general.string = message.text
+                } label: {
+                    Label("Copiar mensagem", systemImage: "doc.on.doc")
+                }
+                Button {
+                    store.togglePinMessage(agentId: agent.id, messageId: message.id)
+                } label: {
+                    Label(message.isPinned ? "Desafixar" : "Fixar mensagem", systemImage: message.isPinned ? "pin.slash" : "pin")
+                }
+                Button(role: .destructive) {
+                    store.deleteMessage(agentId: agent.id, messageId: message.id)
+                } label: {
+                    Label("Apagar", systemImage: "trash")
+                }
+            }
         }
     }
 
@@ -247,10 +391,17 @@ struct ChatView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(message.text)
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .lineSpacing(3)
+                    if message.isPinned {
+                        Label("Fixada", systemImage: "pin.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(accentColor)
+                    }
+
+                    MarkdownMessageView(
+                        text: message.text,
+                        foregroundColor: AppTheme.textPrimary,
+                        accentColor: accentColor
+                    )
 
                     if message.isError {
                         Button {
@@ -289,6 +440,19 @@ struct ChatView: View {
                     } label: {
                         Label("Copiar resposta", systemImage: "doc.on.doc")
                     }
+
+                    Button {
+                        store.activeSheet = .sideQuestion(agentId: agent.id, quotedMessage: message.text)
+                    } label: {
+                        Label("Pergunta paralela", systemImage: "arrow.branch")
+                    }
+
+                    Button {
+                        store.togglePinMessage(agentId: agent.id, messageId: message.id)
+                    } label: {
+                        Label(message.isPinned ? "Desafixar" : "Fixar mensagem", systemImage: message.isPinned ? "pin.slash" : "pin")
+                    }
+
                     if let reasoning = message.reasoning {
                         Button {
                             UIPasteboard.general.string = reasoning.content
@@ -296,11 +460,61 @@ struct ChatView: View {
                             Label("Copiar raciocínio", systemImage: "brain")
                         }
                     }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        store.deleteMessage(agentId: agent.id, messageId: message.id)
+                    } label: {
+                        Label("Apagar", systemImage: "trash")
+                    }
                 }
 
                 Spacer(minLength: 42)
             }
         }
+    }
+
+    private var pinnedMessagesModal: some View {
+        NavigationStack {
+            ZStack {
+                AppTheme.background.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 12) {
+                        ForEach(pinnedMessages) { msg in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(msg.sender == .user ? "Você" : (msg.speakerName ?? agent.name))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(accentColor)
+                                    Spacer()
+                                    Button("Desafixar") {
+                                        store.togglePinMessage(agentId: agent.id, messageId: msg.id)
+                                    }
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(AppTheme.textSecondary)
+                                }
+                                Text(msg.text)
+                                    .font(.system(size: 14.5))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                            }
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: 14).fill(AppTheme.surface))
+                        }
+                    }
+                    .padding(18)
+                }
+            }
+            .navigationTitle("Mensagens fixadas")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Fechar") { showPinnedMessagesSheet = false }
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 
     private var missingKeyHintBar: some View {
@@ -331,26 +545,16 @@ struct ChatView: View {
         .buttonStyle(.plain)
     }
 
-    private func scrollToBottom(proxy: ScrollViewProxy) {
-        withAnimation(.easeOut(duration: 0.22)) {
-            if agent.isShowingThinkingIndicator {
-                proxy.scrollTo("thinking-row", anchor: .bottom)
-            } else if let lastId = agent.messages.last?.id {
-                proxy.scrollTo(lastId, anchor: .bottom)
-            }
-        }
-    }
-
     private var voiceMockBanner: some View {
         HStack(spacing: 10) {
             Circle()
                 .fill(accentColor)
                 .frame(width: 8, height: 8)
-            Text("Ditado por voz (simulação visual da Fase 1)")
-                .font(.system(size: 13))
+            Text("Use o microfone nativo do teclado iOS para ditar direto no campo")
+                .font(.system(size: 12.5))
                 .foregroundStyle(AppTheme.textSecondary)
             Spacer()
-            Button("Fechar") {
+            Button("OK") {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     isVoiceMockActive = false
                 }
@@ -450,5 +654,15 @@ struct ChatView: View {
                 .stroke(AppTheme.strongBorder, lineWidth: 0.9)
         )
         .shadow(color: Color.black.opacity(0.42), radius: 14, x: 0, y: 5)
+    }
+
+    private func scrollToBottom(proxy: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.22)) {
+            if agent.isShowingThinkingIndicator {
+                proxy.scrollTo("thinking-row", anchor: .bottom)
+            } else if let lastId = agent.messages.last?.id {
+                proxy.scrollTo(lastId, anchor: .bottom)
+            }
+        }
     }
 }
