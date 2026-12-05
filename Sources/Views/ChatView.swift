@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ChatView: View {
     @EnvironmentObject private var store: AppStore
@@ -65,14 +66,17 @@ struct ChatView: View {
                         .padding(.bottom, 22)
                     }
                     .onChange(of: agent.messages.count) { _, _ in
-                        withAnimation(.easeOut(duration: 0.25)) {
-                            if agent.isShowingThinkingIndicator {
-                                proxy.scrollTo("thinking-row", anchor: .bottom)
-                            } else if let lastId = agent.messages.last?.id {
-                                proxy.scrollTo(lastId, anchor: .bottom)
-                            }
-                        }
+                        scrollToBottom(proxy: proxy)
                     }
+                    .onChange(of: agent.messages.last?.text) { _, _ in
+                        scrollToBottom(proxy: proxy)
+                    }
+                }
+
+                if !store.hasSavedKey && !store.isUITesting {
+                    missingKeyHintBar
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 6)
                 }
 
                 if isVoiceMockActive {
@@ -152,11 +156,29 @@ struct ChatView: View {
                     Label("Editar agente e modelo", systemImage: "slider.horizontal.3")
                 }
 
+                Menu {
+                    ForEach(store.models.prefix(12)) { model in
+                        Button {
+                            store.changeAgentModel(agentId: agent.id, modelId: model.id)
+                        } label: {
+                            if model.id == agent.modelId {
+                                Label(model.name, systemImage: "checkmark")
+                            } else {
+                                Text("\(model.name) · \(model.pricePerMillion)")
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Trocar modelo rápido", systemImage: "arrow.triangle.2.circlepath")
+                }
+
                 Button {
                     store.activeSheet = .settings(initialTab: .models)
                 } label: {
-                    Label("Catálogo OpenRouter", systemImage: "cpu")
+                    Label("Configurações OpenRouter", systemImage: "key.fill")
                 }
+
+                Divider()
 
                 Button(role: .destructive) {
                     store.clearConversation(for: agent.id)
@@ -195,6 +217,13 @@ struct ChatView: View {
                     RoundedRectangle(cornerRadius: AppTheme.bubbleRadius, style: .continuous)
                         .fill(accentColor)
                 )
+                .contextMenu {
+                    Button {
+                        UIPasteboard.general.string = text
+                    } label: {
+                        Label("Copiar mensagem", systemImage: "doc.on.doc")
+                    }
+                }
         }
     }
 
@@ -217,22 +246,97 @@ struct ChatView: View {
             }
 
             HStack {
-                Text(message.text)
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineSpacing(3)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: AppTheme.bubbleRadius, style: .continuous)
-                            .fill(AppTheme.surfaceElevated)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: AppTheme.bubbleRadius, style: .continuous)
-                            .stroke(Color.white.opacity(0.05), lineWidth: 0.7)
-                    )
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(message.text)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .lineSpacing(3)
+
+                    if message.isError {
+                        Button {
+                            store.activeSheet = .settings(initialTab: .overview)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "key.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text("Abrir Configurações OpenRouter")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundStyle(Color(hex: 0x071A14))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(AppTheme.openRouterMint))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: AppTheme.bubbleRadius, style: .continuous)
+                        .fill(message.isError ? AppTheme.statusRed.opacity(0.14) : AppTheme.surfaceElevated)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.bubbleRadius, style: .continuous)
+                        .stroke(
+                            message.isError ? AppTheme.statusRed.opacity(0.45) : Color.white.opacity(0.05),
+                            lineWidth: message.isError ? 1.0 : 0.7
+                        )
+                )
+                .contextMenu {
+                    Button {
+                        UIPasteboard.general.string = message.text
+                    } label: {
+                        Label("Copiar resposta", systemImage: "doc.on.doc")
+                    }
+                    if let reasoning = message.reasoning {
+                        Button {
+                            UIPasteboard.general.string = reasoning.content
+                        } label: {
+                            Label("Copiar raciocínio", systemImage: "brain")
+                        }
+                    }
+                }
 
                 Spacer(minLength: 42)
+            }
+        }
+    }
+
+    private var missingKeyHintBar: some View {
+        Button {
+            store.activeSheet = .settings(initialTab: .overview)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(AppTheme.openRouterMint)
+                Text("Adicione sua chave OpenRouter para conversar ao vivo")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(AppTheme.textPrimary.opacity(0.9))
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(
+                Capsule()
+                    .fill(AppTheme.surface)
+                    .overlay(Capsule().stroke(AppTheme.openRouterMint.opacity(0.35), lineWidth: 0.8))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func scrollToBottom(proxy: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.22)) {
+            if agent.isShowingThinkingIndicator {
+                proxy.scrollTo("thinking-row", anchor: .bottom)
+            } else if let lastId = agent.messages.last?.id {
+                proxy.scrollTo(lastId, anchor: .bottom)
             }
         }
     }
@@ -265,6 +369,7 @@ struct ChatView: View {
 
     private var bottomComposerBar: some View {
         let canSend = !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isBusy = store.isAgentBusy(agent.id)
 
         return HStack(spacing: 10) {
             Button {
@@ -303,7 +408,7 @@ struct ChatView: View {
             .accessibilityIdentifier("chat_mic_button")
 
             Button {
-                if agent.isShowingThinkingIndicator && !canSend {
+                if isBusy && !canSend {
                     store.stopThinking(for: agent.id)
                 } else if canSend {
                     let messageToSend = draftText
@@ -316,7 +421,7 @@ struct ChatView: View {
                         .fill(accentColor)
                         .frame(width: 34, height: 34)
 
-                    if agent.isShowingThinkingIndicator && !canSend {
+                    if isBusy && !canSend {
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .fill(agent.avatar.color.bubbleTextColor)
                             .frame(width: 11, height: 11)
@@ -326,7 +431,7 @@ struct ChatView: View {
                             .foregroundStyle(agent.avatar.color.bubbleTextColor)
                     }
                 }
-                .opacity((canSend || agent.isShowingThinkingIndicator) ? 1.0 : 0.72)
+                .opacity((canSend || isBusy) ? 1.0 : 0.72)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("chat_send_stop_button")

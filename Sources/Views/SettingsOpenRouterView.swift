@@ -277,6 +277,21 @@ struct SettingsOpenRouterView: View {
                     }
                     .padding(.top, 2)
                 }
+
+                if store.hasSavedKey {
+                    HStack {
+                        Spacer()
+                        Button(role: .destructive) {
+                            store.removeApiKey()
+                        } label: {
+                            Label("Remover chave salva", systemImage: "trash")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(AppTheme.statusRed.opacity(0.9))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 2)
+                }
             }
             .padding(14)
             .background(cardSurface)
@@ -294,10 +309,41 @@ struct SettingsOpenRouterView: View {
 
     private var modelsCatalogSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeading(
-                title: "Modelo Padrão & Catálogo",
-                subtitle: "Escolha o modelo padrão do app e favorite seus preferidos."
-            )
+            HStack(alignment: .bottom) {
+                sectionHeading(
+                    title: "Modelo Padrão & Catálogo",
+                    subtitle: "Escolha o modelo padrão e atualize direto do OpenRouter."
+                )
+
+                Spacer()
+
+                Button {
+                    store.refreshCatalogFromOpenRouter()
+                } label: {
+                    HStack(spacing: 5) {
+                        if store.isRefreshingModels {
+                            ProgressView()
+                                .tint(AppTheme.openRouterMint)
+                                .scaleEffect(0.75)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        Text("Atualizar")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .foregroundStyle(AppTheme.openRouterMint)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        Capsule()
+                            .fill(AppTheme.openRouterMint.opacity(0.14))
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(store.isRefreshingModels)
+                .accessibilityIdentifier("settings_refresh_models_button")
+            }
 
             // Search bar
             HStack(spacing: 8) {
@@ -386,7 +432,7 @@ struct SettingsOpenRouterView: View {
             VStack(spacing: 16) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Uso neste mês (Simulado)")
+                        Text("Uso neste mês")
                             .font(.system(size: 13))
                             .foregroundStyle(AppTheme.textSecondary)
                         Text(store.formattedSpendBRLStyle)
@@ -400,7 +446,7 @@ struct SettingsOpenRouterView: View {
                         Text("Tokens processados")
                             .font(.system(size: 12))
                             .foregroundStyle(AppTheme.textSecondary)
-                        Text("1,42M in · 385K out")
+                        Text(store.formattedTokenSummary)
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundStyle(AppTheme.openRouterMint)
                     }
@@ -445,12 +491,15 @@ struct SettingsOpenRouterView: View {
                         Text("Limite mensal opcional")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(AppTheme.textPrimary)
-                        Text("Avisa antes de ultrapassar o valor definido")
+                        Text("Bloqueia envios ao atingir o teto definido")
                             .font(.system(size: 12.5))
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                 }
                 .tint(AppTheme.openRouterMint)
+                .onChange(of: store.monthlyLimitEnabled) { _, _ in
+                    store.persistState()
+                }
 
                 if store.monthlyLimitEnabled {
                     VStack(spacing: 6) {
@@ -466,7 +515,27 @@ struct SettingsOpenRouterView: View {
 
                         Slider(value: $store.monthlyLimitUSD, in: 5...100, step: 5)
                             .tint(AppTheme.openRouterMint)
+                            .onChange(of: store.monthlyLimitUSD) { _, _ in
+                                store.persistState()
+                            }
                     }
+                }
+
+                if store.currentMonthlySpendUSD > 0 && !store.isUITesting {
+                    Divider().background(AppTheme.divider)
+                    Button {
+                        store.resetMonthlyUsage()
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 13))
+                            Text("Zerar contador mensal local")
+                                .font(.system(size: 13.5, weight: .medium))
+                            Spacer()
+                        }
+                        .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(16)

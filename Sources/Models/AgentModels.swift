@@ -32,10 +32,11 @@ enum MessageSender: String, Codable, Hashable {
 struct ChatMessage: Identifiable, Codable, Hashable {
     let id: UUID
     let sender: MessageSender
-    let text: String
+    var text: String
     let timestampLabel: String?
-    let reasoning: ReasoningStep?
+    var reasoning: ReasoningStep?
     let speakerName: String?
+    var isError: Bool = false
 
     init(
         id: UUID = UUID(),
@@ -43,7 +44,8 @@ struct ChatMessage: Identifiable, Codable, Hashable {
         text: String,
         timestampLabel: String? = nil,
         reasoning: ReasoningStep? = nil,
-        speakerName: String? = nil
+        speakerName: String? = nil,
+        isError: Bool = false
     ) {
         self.id = id
         self.sender = sender
@@ -51,6 +53,7 @@ struct ChatMessage: Identifiable, Codable, Hashable {
         self.timestampLabel = timestampLabel
         self.reasoning = reasoning
         self.speakerName = speakerName
+        self.isError = isError
     }
 }
 
@@ -76,21 +79,27 @@ struct Agent: Identifiable, Codable, Hashable {
     }
 }
 
-struct TopicItem: Identifiable, Hashable {
+struct TopicItem: Identifiable, Codable, Hashable {
     let id: String
     let title: String
     let agentName: String
     let avatar: AvatarSpec
     let preview: String
     let timeLabel: String
-    let isUnread: Bool
+    var isUnread: Bool
 }
 
-struct MemoryItem: Identifiable, Hashable {
+struct MemoryItem: Identifiable, Codable, Hashable {
     let id: String
-    let title: String
-    let category: String
-    let excerpt: String
-    let updatedLabel: String
-    let accentHex: UInt
+    var title: String
+    var category: String
+    var excerpt: String
+    var updatedLabel: String
+    var accentHex: UInt
+}
+
+struct DailySpendEntry: Identifiable, Codable, Hashable {
+    let id: String
+    let dayLabel: String
+    var amountUSD: Double
 }

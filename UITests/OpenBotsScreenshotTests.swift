@@ -16,7 +16,7 @@ final class OpenBotsScreenshotTests: XCTestCase {
         )
 
         app = XCUIApplication()
-        app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
+        app.launchArguments += ["-AppleInterfaceStyle", "Dark", "-UITesting"]
         app.launch()
     }
 

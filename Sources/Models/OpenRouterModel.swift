@@ -32,8 +32,17 @@ struct OpenRouterModel: Identifiable, Codable, Hashable {
     let badgeSymbol: String
     let accentHex: UInt
     var isFavorite: Bool
+    var promptPricePerMillionUSD: Double = 0.25
+    var completionPricePerMillionUSD: Double = 0.75
 
     var accentColor: Color {
         Color(hex: accentHex)
+    }
+
+    func estimatedCostUSD(promptTokens: Int, completionTokens: Int) -> Double {
+        guard !isFree else { return 0 }
+        let inputCost = (Double(promptTokens) / 1_000_000.0) * promptPricePerMillionUSD
+        let outputCost = (Double(completionTokens) / 1_000_000.0) * completionPricePerMillionUSD
+        return inputCost + outputCost
     }
 }

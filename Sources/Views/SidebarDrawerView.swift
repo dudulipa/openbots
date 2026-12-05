@@ -63,8 +63,8 @@ struct SidebarDrawerView: View {
                     SidebarMenuRow(
                         icon: "gearshape",
                         title: "Configurações",
-                        detail: store.hasSavedKey ? "Chave OK" : "Preview",
-                        detailColor: AppTheme.textSecondary
+                        detail: store.hasSavedKey ? "Chave OK" : "Configurar",
+                        detailColor: store.hasSavedKey ? AppTheme.openRouterMint : AppTheme.statusAmber
                     ) {
                         openSheetAfterClose(.settings(initialTab: .overview))
                     }
@@ -95,7 +95,7 @@ struct SidebarDrawerView: View {
                 ProceduralAvatarView(spec: workspaceAvatar, size: 46)
 
                 Circle()
-                    .fill(AppTheme.statusGreen)
+                    .fill(store.sidebarStatusDotColor)
                     .frame(width: 12, height: 12)
                     .overlay(
                         Circle()
@@ -114,7 +114,7 @@ struct SidebarDrawerView: View {
                         .foregroundStyle(AppTheme.textSecondary)
                 }
 
-                Text("OpenRouter • Local")
+                Text(store.sidebarConnectionSubtitle)
                     .font(.system(size: 13.5))
                     .foregroundStyle(AppTheme.textSecondary)
             }
@@ -192,7 +192,7 @@ struct SidebarDrawerView: View {
                         Text("edumouraom")
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(AppTheme.textPrimary)
-                        Text("Fase 1 · Design Preview")
+                        Text(store.hasSavedKey ? "OpenRouter • API Ativa" : "Toque para colar sua chave")
                             .font(.system(size: 12.5))
                             .foregroundStyle(AppTheme.textSecondary)
                     }

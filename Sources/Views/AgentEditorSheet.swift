@@ -76,6 +76,31 @@ struct AgentEditorSheet: View {
                         colorSection
                         promptSection
                         brainSection
+
+                        if let editingAgent, store.agents.count > 1 {
+                            Button(role: .destructive) {
+                                store.deleteAgent(agentId: editingAgent.id)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    Label("Excluir agente", systemImage: "trash")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(AppTheme.statusRed)
+                                    Spacer()
+                                }
+                                .frame(height: 48)
+                                .background(
+                                    RoundedRectangle(cornerRadius: AppTheme.controlRadius, style: .continuous)
+                                        .fill(AppTheme.statusRed.opacity(0.12))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: AppTheme.controlRadius, style: .continuous)
+                                                .stroke(AppTheme.statusRed.opacity(0.32), lineWidth: 0.8)
+                                        )
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
