@@ -1,0 +1,231 @@
+name: iOS CI - Build IPA & Design Screenshots
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build Unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build OpenBots (Release, Unsigned)
+        run: |
+          xcodebuild build \
+            -project OpenBots.xcodeproj \
+            -scheme OpenBots \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Package OpenBots-unsigned.ipa
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/OpenBots.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: $APP_PATH not found"
+            find build/DerivedData -maxdepth 5
+            exit 1
+          fi
+          rm -rf Payload OpenBots-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/OpenBots.app
+          zip -qry OpenBots-unsigned.ipa Payload
+          ls -lh OpenBots-unsigned.ipa
+          unzip -l OpenBots-unsigned.ipa | head -n 25
+
+      - name: Upload openbots-ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openbots-ipa
+          path: OpenBots-unsigned.ipa
+          if-no-files-found: error
+
+  generate-screenshots:
+    name: Generate Design Screenshots
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select available iPhone Simulator
+        id: simulator
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, re, subprocess, sys
+
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]).decode("utf-8")
+          data = json.loads(raw)
+          devices_map = data.get("devices", {})
+
+          ios_runtimes = []
+          for runtime_key, devs in devices_map.items():
+              if "SimRuntime.iOS-" not in runtime_key:
+                  continue
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime_key)
+              version = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+              iphones = [d for d in devs if d.get("isAvailable", True) and "iPhone" in d.get("name", "")]
+              if iphones:
+                  ios_runtimes.append((version, runtime_key, iphones))
+
+          if not ios_runtimes:
+              print("No available iPhone simulators found!", file=sys.stderr)
+              sys.exit(1)
+
+          ios_runtimes.sort(key=lambda x: x[0], reverse=True)
+          _, chosen_runtime, iphones = ios_runtimes[0]
+
+          preferred_patterns = [
+              "iPhone 17 Pro",
+              "iPhone 16 Pro",
+              "iPhone 17",
+              "iPhone 16",
+              "iPhone 15 Pro",
+              "iPhone 15",
+              "iPhone 14 Pro",
+          ]
+          chosen = None
+          for pref in preferred_patterns:
+              for d in iphones:
+                  if d["name"] == pref:
+                      chosen = d
+                      break
+              if chosen:
+                  break
+          if not chosen:
+              chosen = iphones[0]
+
+          print(f"Selected simulator: {chosen['name']} ({chosen['udid']}) on {chosen_runtime}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"udid={chosen['udid']}\n")
+              fh.write(f"name={chosen['name']}\n")
+          PYEOF
+
+      - name: Boot simulator and configure Dark Mode status bar
+        run: |
+          SIM_UDID="${{ steps.simulator.outputs.udid }}"
+          echo "Booting simulator ${{ steps.simulator.outputs.name }} ($SIM_UDID)..."
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl ui "$SIM_UDID" appearance dark || true
+          xcrun simctl status_bar "$SIM_UDID" override \
+            --time "09:41" \
+            --dataNetwork wifi \
+            --wifiMode active \
+            --wifiBars 3 \
+            --cellularMode active \
+            --cellularBars 4 \
+            --batteryState charged \
+            --batteryLevel 100 || true
+
+      - name: Run UI Screenshot Tests
+        run: |
+          SIM_UDID="${{ steps.simulator.outputs.udid }}"
+          SCREENSHOT_OUT="$RUNNER_TEMP/openbots_screenshots"
+          mkdir -p "$SCREENSHOT_OUT" /tmp/openbots_screenshots
+          rm -rf TestResults.xcresult
+
+          TEST_RUNNER_SCREENSHOT_OUTPUT_DIR="$SCREENSHOT_OUT" \
+          xcodebuild test \
+            -project OpenBots.xcodeproj \
+            -scheme OpenBots \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath build/TestDerivedData \
+            -resultBundlePath TestResults.xcresult \
+            -only-testing:OpenBotsUITests/OpenBotsScreenshotTests/testCaptureAllDesignScreens
+
+      - name: Collect and verify PNG screenshots
+        run: |
+          mkdir -p screenshots
+          cp "$RUNNER_TEMP/openbots_screenshots"/*.png screenshots/ 2>/dev/null || true
+          cp /tmp/openbots_screenshots/*.png screenshots/ 2>/dev/null || true
+
+          # Fallback: export named XCTAttachments from TestResults.xcresult if any PNG is missing
+          python3 - <<'PYEOF'
+          import json, os, shutil, subprocess, sys
+
+          expected = [
+              "01_lista_agentes",
+              "02_menu_lateral",
+              "03_criar_agente",
+              "04_chat_com_pensamento",
+              "05_config_openrouter",
+          ]
+          out_dir = "screenshots"
+          missing = [name for name in expected if not os.path.exists(os.path.join(out_dir, f"{name}.png"))]
+
+          if missing and os.path.exists("TestResults.xcresult"):
+              print("Extracting missing screenshots from TestResults.xcresult:", missing)
+              export_dir = "xcresult_attachments"
+              os.makedirs(export_dir, exist_ok=True)
+              subprocess.run(
+                  ["xcrun", "xcresulttool", "export", "attachments",
+                   "--path", "TestResults.xcresult",
+                   "--output-path", export_dir],
+                  check=False
+              )
+              manifest_path = os.path.join(export_dir, "manifest.json")
+              if os.path.exists(manifest_path):
+                  with open(manifest_path, "r", encoding="utf-8") as f:
+                      manifest = json.load(f)
+                  for entry in manifest:
+                      for att in entry.get("attachments", []):
+                          human = att.get("suggestedHumanReadableName", "")
+                          exported = att.get("exportedFileName", "")
+                          for name in expected:
+                              if human.startswith(name) and exported:
+                                  src = os.path.join(export_dir, exported)
+                                  dst = os.path.join(out_dir, f"{name}.png")
+                                  if os.path.exists(src) and not os.path.exists(dst):
+                                      shutil.copy2(src, dst)
+
+          print("Collected screenshots:")
+          for fn in sorted(os.listdir(out_dir)):
+              full = os.path.join(out_dir, fn)
+              print(f"  - {fn} ({os.path.getsize(full)} bytes)")
+
+          still_missing = [name for name in expected if not os.path.exists(os.path.join(out_dir, f"{name}.png"))]
+          if still_missing:
+              print("ERROR: Missing expected screenshots:", still_missing, file=sys.stderr)
+              sys.exit(1)
+          PYEOF
+
+      - name: Upload design-screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error

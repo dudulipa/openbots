@@ -1,0 +1,28 @@
+# Xcode & XcodeGen generated files
+*.xcodeproj/
+*.xcworkspace/
+!default.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+Build/
+Payload/
+*.ipa
+*.xcarchive
+*.xcresult
+
+# SwiftPM / macOS
+.build/
+.swiftpm/
+.DS_Store
+*.swp
+*~.nib
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+
+# Screenshots / local test outputs
+screenshots/
+TestResults.xcresult/

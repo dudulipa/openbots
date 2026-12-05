@@ -1,0 +1,288 @@
+import SwiftUI
+
+struct AgentListView: View {
+    @EnvironmentObject private var store: AppStore
+    @Binding var navigationPath: NavigationPath
+    @FocusState private var isSearchFocused: Bool
+
+    var body: some View {
+        ZStack {
+            AppTheme.background.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                topBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        sectionHeader
+                            .padding(.horizontal, 18)
+                            .padding(.top, 6)
+                            .padding(.bottom, 10)
+
+                        if store.filteredAgents.isEmpty {
+                            emptySearchState
+                                .padding(.top, 60)
+                        } else {
+                            LazyVStack(spacing: 2) {
+                                ForEach(store.filteredAgents) { agent in
+                                    AgentRowView(agent: agent) {
+                                        isSearchFocused = false
+                                        navigationPath.append(agent.id)
+                                    }
+                                    .accessibilityIdentifier("agent_row_\(agent.id)")
+                                    .contextMenu {
+                                        Button {
+                                            store.activeSheet = .editAgent(agent)
+                                        } label: {
+                                            Label("Editar agente", systemImage: "slider.horizontal.3")
+                                        }
+
+                                        Button(role: .destructive) {
+                                            store.clearConversation(for: agent.id)
+                                        } label: {
+                                            Label("Limpar conversa", systemImage: "trash")
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                        }
+                    }
+                    .padding(.bottom, 96)
+                }
+            }
+
+            VStack {
+                Spacer()
+                bottomSearchBar
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+            }
+        }
+        .navigationBarHidden(true)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            GlassCircleButton(systemName: "sidebar.left", iconSize: 17) {
+                isSearchFocused = false
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    store.isSidebarOpen = true
+                }
+            }
+            .accessibilityIdentifier("sidebar_open_button")
+            .accessibilityLabel("Abrir menu lateral")
+
+            Spacer()
+
+            ActiveModelsPill(activeCount: max(3, store.activeFavoriteModels.count)) {
+                isSearchFocused = false
+                store.activeSheet = .settings(initialTab: .models)
+            }
+            .accessibilityIdentifier("topbar_models_pill")
+            .accessibilityLabel("Modelos ativos OpenRouter")
+
+            GlassCircleButton(systemName: "plus", iconSize: 18) {
+                isSearchFocused = false
+                store.activeSheet = .createAgent
+            }
+            .accessibilityIdentifier("add_agent_button")
+            .accessibilityLabel("Criar novo agente")
+        }
+    }
+
+    private var sectionHeader: some View {
+        HStack {
+            Menu {
+                ForEach(AppStore.AgentFilter.allCases, id: \.self) { filter in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            store.selectedFilter = filter
+                        }
+                    } label: {
+                        if store.selectedFilter == filter {
+                            Label(filter.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(filter.rawValue)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(store.selectedFilter.rawValue)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(AppTheme.textSecondary)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+            }
+            .accessibilityIdentifier("agent_filter_menu")
+
+            Spacer()
+
+            Menu {
+                Button {
+                    store.activeSheet = .createAgent
+                } label: {
+                    Label("Novo agente", systemImage: "plus.circle")
+                }
+
+                Button {
+                    store.activeSheet = .settings(initialTab: .overview)
+                } label: {
+                    Label("Configurações OpenRouter", systemImage: "key.fill")
+                }
+
+                Button {
+                    store.activeSheet = .usage
+                } label: {
+                    Label("Resumo de uso (\(store.formattedSpendBRLStyle))", systemImage: "chart.bar.fill")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 12)
+            }
+            .accessibilityIdentifier("agent_section_more_menu")
+        }
+    }
+
+    private var bottomSearchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(AppTheme.textSecondary)
+
+            TextField(
+                "",
+                text: $store.searchQuery,
+                prompt: Text("Pesquise ou digite @ para iniciar um tópico")
+                    .foregroundColor(AppTheme.textSecondary)
+            )
+            .font(.system(size: 15.5))
+            .foregroundStyle(AppTheme.textPrimary)
+            .focused($isSearchFocused)
+            .submitLabel(.search)
+            .accessibilityIdentifier("home_search_field")
+
+            if !store.searchQuery.isEmpty {
+                Button {
+                    store.searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 50)
+        .background(
+            ZStack {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(AppTheme.surfaceElevated.opacity(0.62))
+            }
+        )
+        .overlay(
+            Capsule()
+                .stroke(AppTheme.strongBorder, lineWidth: 0.9)
+        )
+        .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 6)
+    }
+
+    private var emptySearchState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "sparkle.magnifyingglass")
+                .font(.system(size: 30))
+                .foregroundStyle(AppTheme.textSecondary)
+            Text("Nenhum agente encontrado")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+            Text("Tente buscar por outro nome ou crie um novo agente no botão +.")
+                .font(.system(size: 14))
+                .foregroundStyle(AppTheme.textSecondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 36)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct AgentRowView: View {
+    let agent: Agent
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 14) {
+                ZStack(alignment: .bottomTrailing) {
+                    AgentAvatarBadge(agent: agent, size: 50)
+
+                    if agent.id == "dados" {
+                        Circle()
+                            .fill(agent.avatar.color.color.adjustedBrightness(by: -0.35))
+                            .frame(width: 17, height: 17)
+                            .overlay(
+                                Circle()
+                                    .stroke(AppTheme.background, lineWidth: 2)
+                            )
+                            .offset(x: 3, y: 3)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(agent.name)
+                            .font(.system(size: 16.5, weight: .semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .lineLimit(1)
+
+                        Spacer()
+
+                        Text(agent.lastDateLabel)
+                            .font(.system(size: 13.5, weight: .regular))
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(agent.lastMessagePreview)
+                            .font(.system(size: 14.5, weight: .regular))
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+
+                        if agent.unreadCount > 0 {
+                            Spacer(minLength: 4)
+                            Circle()
+                                .fill(AppTheme.accentBlue)
+                                .frame(width: 8, height: 8)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AgentRowButtonStyle())
+    }
+}
+
+private struct AgentRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(configuration.isPressed ? AppTheme.surfaceElevated.opacity(0.65) : Color.clear)
+            )
+            .scaleEffect(configuration.isPressed ? 0.99 : 1.0)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
